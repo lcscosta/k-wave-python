@@ -33,6 +33,21 @@ class kWaveMedium(object):
     # is the medium absorbing stokes?
     stokes: bool = False
 
+    # Elastic parameters
+
+    # sound shear speed distribution within the elastic medium [m/s]
+    sound_speed_shear: np.array = None
+    # reference sound shear speed used within the k-space operator (phase correction term) [m/s]
+    sound_speed_ref_shear: np.array = None
+    # sound speed distribution within the elastic medium [m/s]
+    sound_speed_compression: np.array = None
+    # reference sound compression speed used within the k-space operator (phase correction term) [m/s]
+    sound_speed_ref_compression: np.array = None
+    # power law absorption coefficient for compression [dB/(MHz^y cm)]
+    alpha_coeff_compression: np.array = None
+    # power law absorption coefficient for shear [dB/(MHz^y cm)]
+    alpha_coeff_shear: np.array = None
+
     #  """
     #     Note: For heterogeneous medium parameters, medium.sound_speed and
     #     medium.density must be given in matrix form with the same dimensions as
@@ -183,50 +198,3 @@ class kWaveMedium(object):
         assert self.alpha_filter is None, (
             "Input option medium.alpha_filter is not supported with the axisymmetric code " "or medium.alpha_mode = 'stokes'. "
         )
-
-    ##########################################
-    # Elastic-code related properties - raise error when accessed
-    ##########################################
-    _ELASTIC_CODE_ACCESS_ERROR_TEXT_ = "Elastic simulation and related properties are not supported!"
-
-    @property
-    def sound_speed_shear(self):  # pragma: no cover
-        """
-        Shear sound speed (used in elastic simulations | not supported currently!)
-        """
-        raise NotImplementedError(self._ELASTIC_CODE_ACCESS_ERROR_TEXT_)
-
-    @property
-    def sound_speed_ref_shear(self):  # pragma: no cover
-        """
-        Shear sound speed reference (used in elastic simulations | not supported currently!)
-        """
-        raise NotImplementedError(self._ELASTIC_CODE_ACCESS_ERROR_TEXT_)
-
-    @property
-    def sound_speed_compression(self):  # pragma: no cover
-        """
-        Compression sound speed (used in elastic simulations | not supported currently!)
-        """
-        raise NotImplementedError(self._ELASTIC_CODE_ACCESS_ERROR_TEXT_)
-
-    @property
-    def sound_speed_ref_compression(self):  # pragma: no cover
-        """
-        Compression sound speed reference (used in elastic simulations | not supported currently!)
-        """
-        raise NotImplementedError(self._ELASTIC_CODE_ACCESS_ERROR_TEXT_)
-
-    @property
-    def alpha_coeff_compression(self):  # pragma: no cover
-        """
-        Compression alpha coefficient (used in elastic simulations | not supported currently!)
-        """
-        raise NotImplementedError(self._ELASTIC_CODE_ACCESS_ERROR_TEXT_)
-
-    @property
-    def alpha_coeff_shear(self):  # pragma: no cover
-        """
-        Shear alpha coefficient (used in elastic simulations | not supported currently!)
-        """
-        raise NotImplementedError(self._ELASTIC_CODE_ACCESS_ERROR_TEXT_)

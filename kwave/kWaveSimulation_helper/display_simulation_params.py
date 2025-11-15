@@ -22,7 +22,11 @@ def display_simulation_params(kgrid: kWaveGrid, medium: kWaveMedium, elastic_cod
     _, scale, _, _ = scale_SI(np.min(k_size[k_size != 0]))
 
     print_grid_size(kgrid, scale)
-    print_max_supported_freq(kgrid, c_min)
+
+    if not elastic_code:
+        print_max_supported_freq(kgrid, c_min)
+    else:
+        print_max_supported_freq(kgrid, c_min_comp)
 
 
 def get_min_sound_speed(medium, is_elastic_code):

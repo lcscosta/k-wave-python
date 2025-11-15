@@ -535,7 +535,7 @@ class kWaveSimulation(object):
         Returns:
             None
         """
-        assert not calling_func_name.startswith(("pstdElastic", "kspaceElastic")), "Elastic simulation is not supported."
+        #assert not calling_func_name.startswith(("pstdElastic", "kspaceElastic")), "Elastic simulation is not supported."
 
         if calling_func_name == "kspaceFirstOrder1D":
             assert kgrid_dim == 1, f"kgrid has the wrong dimensionality for {calling_func_name}."

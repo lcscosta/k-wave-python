@@ -159,8 +159,9 @@ def grab_elastic_code_variables(float_variables, kgrid, values):  # pragma: no c
     # create shift variables used for calculating u_non_staggered and I outputs
     x_shift_neg = np.fft.ifftshift(np.exp(-1j * kgrid.k_vec.x * kgrid.dx / 2))
     y_shift_neg = np.fft.ifftshift(np.exp(-1j * kgrid.k_vec.y * kgrid.dy / 2)).T
-    z_shift_neg = np.transpose(np.fft.ifftshift(np.exp(-1j * kgrid.k_vec.z * kgrid.dz / 2)), (1, 2, 0))
-
+    if kgrid.dim == 3:
+        z_shift_neg = np.transpose(np.fft.ifftshift(np.exp(-1j * kgrid.k_vec.z * kgrid.dz / 2)), (1, 2, 0))
+    
     # create reduced variables for use with real-to-complex FFT
     Nz = kgrid.Nz if kgrid.dim != 2 else 1
     Nx_r = kgrid.Nx // 2 + 1
@@ -180,7 +181,8 @@ def grab_elastic_code_variables(float_variables, kgrid, values):  # pragma: no c
 
     float_variables["x_shift_neg_r"] = x_shift_neg[:Nx_r]
     float_variables["y_shift_neg_r"] = y_shift_neg[:Ny_r]
-    float_variables["z_shift_neg_r"] = z_shift_neg[:Nz_r]
+    if kgrid.dim == 3:
+        float_variables["z_shift_neg_r"] = z_shift_neg[:Nz_r]
 
     del x_shift_neg
 

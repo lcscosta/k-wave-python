@@ -19,8 +19,6 @@ from kwave.utils.pml import get_pml
 from kwave.utils.tictoc import TicToc
 
 
-import pdb
-
 @typechecker
 def pstd_elastic_2d_gpu(
     kgrid: kWaveGrid,

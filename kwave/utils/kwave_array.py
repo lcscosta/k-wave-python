@@ -4,6 +4,7 @@ from dataclasses import dataclass, fields
 from math import ceil
 from typing import Optional
 
+from joblib import Parallel, delayed
 import numpy as np
 import numpy.linalg as linalg
 from numpy import arcsin, array, cos, pi, size
@@ -483,6 +484,11 @@ class kWaveArray(object):
     def get_element_binary_mask(self, kgrid, element_num):
         return self.get_off_grid_points(kgrid, element_num, True)
 
+    def _process_element_binary_mask(self, args):
+        ind, kgrid = args
+        grid_weights = self.get_off_grid_points(kgrid, ind, True)
+        return grid_weights, ind
+
     def get_array_grid_weights(self, kgrid):
         self.check_for_elements()
 
@@ -500,15 +506,21 @@ class kWaveArray(object):
 
         return grid_weights
 
-    def get_array_binary_mask(self, kgrid):
+    def get_array_binary_mask(self, kgrid, num_workers=None):
         self.check_for_elements()
 
         mask = np.squeeze(np.zeros((kgrid.Nx, kgrid.Ny, max(kgrid.Nz, 1)), dtype=bool))
 
-        for ind in range(self.number_elements):
-            grid_weights = self.get_off_grid_points(kgrid, ind, True)
-            mask = np.bitwise_or(np.squeeze(mask), grid_weights)
+        if num_workers is None:
+            num_workers = -1
+        args_list = [(ind, kgrid) for ind in range(self.number_elements)]
+        results = Parallel(n_jobs=num_workers, verbose=10, backend='loky')(
+            delayed(self._process_element_binary_mask)(args) for args in args_list
+        )
 
+        for grid_weights, ind in results:
+            mask  = np.bitwise_or(np.squeeze(mask), grid_weights)
+        
         return mask
 
     def check_for_elements(self):
@@ -694,7 +706,21 @@ class kWaveArray(object):
 
         return grid_weights
 
-    def get_distributed_source_signal(self, kgrid, source_signal, *, order=_DEFAULT_ORDER):
+    def _process_element_distributed_source_signal(self, args):
+        """Process a single element and return its contribution"""
+        ind, kgrid, source_signal, mask_ind, order, data_type = args
+
+        weights_flat = np.asarray(self.get_element_grid_weights(kgrid, ind)).ravel(order=order)
+        element_mask_ind = np.where(weights_flat != 0)[0]
+        local_ind = np.isin(mask_ind, element_mask_ind)
+
+        # Return the contribution for this element
+        contribution = np.zeros((len(mask_ind), source_signal.shape[1]), dtype=data_type)
+        contribution[local_ind] = weights_flat[element_mask_ind, None] * source_signal[ind, :][None, :]
+
+        return contribution, local_ind
+
+    def get_distributed_source_signal(self, kgrid, source_signal, *, order=_DEFAULT_ORDER, num_workers=None):
         """Distribute per-element source signals onto grid source points.
 
         Args:
@@ -745,18 +771,40 @@ class kWaveArray(object):
 
         distributed_source_signal = np.zeros((num_source_points, Nt), dtype=data_type)
 
-        for ind in range(self.number_elements):
-            weights_flat = np.asarray(self.get_element_grid_weights(kgrid, ind)).ravel(order=order)
-            element_mask_ind = np.where(weights_flat != 0)[0]
-            local_ind = np.isin(mask_ind, element_mask_ind)
-            distributed_source_signal[local_ind] += weights_flat[element_mask_ind, None] * source_signal[ind, :][None, :]
+        # prepare args for parallel
+        if num_workers is None:
+            num_workers = -1
+        args_list = [(ind, kgrid, source_signal, mask_ind, order, data_type)
+                     for ind in range(self.number_elements)]
+        results = Parallel(n_jobs=num_workers, verbose=10, backend='loky')(
+            delayed(self._process_element_distributed_source_signal)(args) for args in args_list
+        )
+
+        # combine results
+        for contribution, local_ind in results:
+            distributed_source_signal[local_ind] += contribution[local_ind]
 
         end_time = time.time()
         logging.log(logging.INFO, f"total computation time : {end_time - start_time:.2f} s")
 
         return distributed_source_signal
+    
+    def _process_element_combine_sensor_data(self, args):
+        """Process a single element and return its contribution"""
+        ind, kgrid, sensor_data, mask_ind, order = args
 
-    def combine_sensor_data(self, kgrid, sensor_data, *, order=_DEFAULT_ORDER):
+        weights_flat = np.asarray(self.get_element_grid_weights(kgrid, ind)).ravel(order=order)
+        element_mask_ind = np.where(weights_flat != 0)[0]
+        local_ind = np.isin(mask_ind, element_mask_ind)
+
+        # Return the contribution for this element
+        combined_sensor_contribution = np.sum(sensor_data[local_ind] * weights_flat[element_mask_ind, None], axis=0)
+        m_grid = self.elements[ind].measure / (kgrid.dx) ** (self.elements[ind].dim)
+        combined_sensor_contribution /= m_grid
+
+        return combined_sensor_contribution, ind
+
+    def combine_sensor_data(self, kgrid, sensor_data, *, order=_DEFAULT_ORDER, num_workers=None):
         """Combine sensor data from grid points back to array elements.
 
         Args:
@@ -781,15 +829,19 @@ class kWaveArray(object):
 
         Nt = np.shape(sensor_data)[1]
         combined_sensor_data = np.zeros((self.number_elements, Nt))
+        
+        # prepare args for parallel
+        if num_workers is None:
+            num_workers = -1
+        args_list = [(ind, kgrid, sensor_data, mask_ind, order)
+                     for ind in range(self.number_elements)]
+        results = Parallel(n_jobs=num_workers, verbose=10, backend='loky')(
+            delayed(self._process_element_distributed_source_signal)(args) for args in args_list
+        )
 
-        for element_num in range(self.number_elements):
-            weights_flat = np.asarray(self.get_element_grid_weights(kgrid, element_num)).ravel(order=order)
-            element_mask_ind = np.where(weights_flat != 0)[0]
-            local_ind = np.isin(mask_ind, element_mask_ind)
-
-            combined_sensor_data[element_num, :] = np.sum(sensor_data[local_ind] * weights_flat[element_mask_ind, None], axis=0)
-            m_grid = self.elements[element_num].measure / (kgrid.dx) ** (self.elements[element_num].dim)
-            combined_sensor_data[element_num, :] /= m_grid
+        # combine results
+        for contribution, ind in results:
+            combined_sensor_data[ind,:] = contribution[ind]
 
         return combined_sensor_data
 

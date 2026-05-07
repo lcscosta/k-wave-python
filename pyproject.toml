@@ -33,7 +33,8 @@ dependencies = [
     "beartype==0.22.9",
     "jaxtyping==0.3.7",
     "deprecated>=1.2.14",
-    "tqdm>=4.60"
+    "tqdm>=4.60",
+    "joblib>=1.5.3"
 ]
 
 [project.urls]
